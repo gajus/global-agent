@@ -88,7 +88,8 @@ class HttpsProxyAgent extends Agent {
 
       const statusCode = statusLineExp.exec(statusLine)?.[3];
 
-      if (typeof statusCode === 'string' && Number(statusCode) >= 400) {
+      // Only a 2xx response opens the tunnel (RFC 9110, 9.3.6). Starting TLS after any other answer, such as a redirect to a login page, fails with an unrelated TLS error.
+      if (typeof statusCode !== 'string' || !statusCode.startsWith('2')) {
         const error = new Error(`Proxy server refused connecting to '${configuration.host}:${configuration.port}' (${statusLine})`);
         socket.destroy();
         callback(error);
