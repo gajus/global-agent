@@ -805,6 +805,22 @@ test('rejects proxied HTTPS request when the proxy refuses the CONNECT request, 
   }
 });
 
+test('rejects proxied HTTPS request when the proxy answers the CONNECT request with a redirect', async () => {
+  const globalProxyAgent = createGlobalProxyAgent();
+
+  const proxyServer = await createProxyServer({
+    writeConnectResponse: (clientSocket) => {
+      clientSocket.end('HTTP/1.1 302 Found\r\nLocation: http://proxy-login.test/\r\nContent-Length: 0\r\n\r\n');
+    },
+  });
+
+  globalProxyAgent.HTTP_PROXY = proxyServer.url;
+
+  await expect(new Promise((resolve, reject) => {
+    https.get('https://example.test', createHttpResponseResolver(resolve)).on('error', reject);
+  })).rejects.toThrow('Proxy server refused connecting to \'example.test:443\' (HTTP/1.1 302 Found)');
+});
+
 test('rejects proxied HTTPS request when the proxy closes the connection before the end of the CONNECT response', async () => {
   const globalProxyAgent = createGlobalProxyAgent();
 
