@@ -113,8 +113,11 @@ class HttpsProxyAgent extends Agent {
 
     let connectMessage = '';
 
-    connectMessage += 'CONNECT ' + configuration.host + ':' + configuration.port + ' HTTP/1.1\r\n';
-    connectMessage += 'Host: ' + configuration.host + ':' + configuration.port + '\r\n';
+    // A literal IPv6 address goes in brackets in the authority-form (RFC 9112, 3.2.3; RFC 3986, 3.2.2).
+    const authority = (net.isIPv6(configuration.host) ? '[' + configuration.host + ']' : configuration.host) + ':' + configuration.port;
+
+    connectMessage += 'CONNECT ' + authority + ' HTTP/1.1\r\n';
+    connectMessage += 'Host: ' + authority + '\r\n';
 
     if (configuration.proxy.authorization) {
       connectMessage += 'Proxy-Authorization: Basic ' + Buffer.from(configuration.proxy.authorization).toString('base64') + '\r\n';
