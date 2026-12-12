@@ -429,6 +429,49 @@ test('proxies HTTP request that already uses an absolute https:// path', async (
   expect(beforeSendRequest.firstCall.args[0].url).toBe('https://example.org/');
 });
 
+test('proxies HTTP request to a literal IPv6 address with the address in brackets', async () => {
+  const globalProxyAgent = createGlobalProxyAgent();
+
+  const beforeSendRequest = stub().callsFake(() => {
+    return {
+      response: {
+        body: 'OK',
+        header: {'content-type': 'text/plain'},
+        statusCode: 200,
+      },
+    };
+  });
+
+  const proxyServer = await createProxyServer({
+    beforeSendRequest,
+  });
+
+  globalProxyAgent.HTTP_PROXY = proxyServer.url;
+
+  const response: HttpResponseType = await new Promise((resolve, reject) => {
+    http.get('http://[::1]:8000/', createHttpResponseResolver(resolve)).on('error', reject);
+  });
+
+  expect(response.body).toBe('OK');
+
+  expect(beforeSendRequest.firstCall.args[0].url).toBe('http://[::1]:8000/');
+});
+
+test('proxies HTTP request to a literal IPv6 address that NO_PROXY does not match', async () => {
+  const globalProxyAgent = createGlobalProxyAgent();
+
+  const proxyServer = await createProxyServer();
+
+  globalProxyAgent.HTTP_PROXY = proxyServer.url;
+  globalProxyAgent.NO_PROXY = 'example.org';
+
+  const response: HttpResponseType = await new Promise((resolve, reject) => {
+    http.get('http://[::1]:8000/', createHttpResponseResolver(resolve)).on('error', reject);
+  });
+
+  expect(response.body).toBe('OK');
+});
+
 test('Test reject unauthorized variable when NODE_TLS_REJECT_UNAUTHORIZED = undefined', async () => {
   // oxlint-disable-next-line node/no-process-env
   const {NODE_TLS_REJECT_UNAUTHORIZED, ...restEnvironments} = process.env; // oxlint-disable-line @typescript-eslint/no-unused-vars
@@ -745,6 +788,29 @@ test('proxies HTTPS request to an IP address and verifies the server certificate
   });
 
   expect(response.body).toBe('OK');
+});
+
+test('proxies HTTPS request to a literal IPv6 address with the address in brackets in the CONNECT request', async () => {
+  // oxlint-disable-next-line node/no-process-env
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+  const globalProxyAgent = createGlobalProxyAgent();
+
+  const onConnect = stub();
+
+  const proxyServer = await createProxyServer({
+    onConnect,
+  });
+
+  globalProxyAgent.HTTP_PROXY = proxyServer.url;
+
+  const response: HttpResponseType = await new Promise((resolve, reject) => {
+    https.get('https://[::1]/', createHttpResponseResolver(resolve)).on('error', reject);
+  });
+
+  expect(response.body).toBe('OK');
+
+  expect(onConnect.firstCall.args[0].url).toBe('[::1]:443');
+  expect(onConnect.firstCall.args[0].headers.host).toBe('[::1]:443');
 });
 
 test('rejects proxied HTTPS request when the server certificate does not match the host', async () => {
