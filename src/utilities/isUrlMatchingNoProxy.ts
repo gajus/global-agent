@@ -1,4 +1,5 @@
 import matcher from 'matcher';
+import net from 'net';
 import {
   UnexpectedStateError,
 } from '../errors';
@@ -9,7 +10,8 @@ export default (subjectUrl: string, noProxy: string) => {
   const rules = noProxy.split(/[\s,]+/).filter(Boolean);
 
   for (const rule of rules) {
-    const ruleMatch = rule
+    // A bare IPv6 address ("::1") has no port, and URL#hostname keeps its brackets ("[::1]").
+    const ruleMatch = (net.isIPv6(rule) ? '[' + rule + ']' : rule)
       .match(/^(?<hostname>.+?)(?::(?<port>\d+))?$/);
 
     if (!ruleMatch || !ruleMatch.groups) {

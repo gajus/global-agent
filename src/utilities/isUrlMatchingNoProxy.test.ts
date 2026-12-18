@@ -87,3 +87,15 @@ test('handles trailing whitespace in NO_PROXY', () => {
 test('handles leading whitespace in NO_PROXY', () => {
   expect(isUrlMatchingNoProxy('http://foo.com/', '  foo.com')).toBe(true);
 });
+
+test('returns `true` if hosts match (IPv6)', () => {
+  expect(isUrlMatchingNoProxy('http://[::1]/', '::1')).toBe(true);
+});
+
+test('returns `true` if hosts match and NO_PROXY does not define port (IPv6)', () => {
+  expect(isUrlMatchingNoProxy('http://[::1]:8080/', '::1')).toBe(true);
+});
+
+test('returns `false` if hosts do not match (IPv6)', () => {
+  expect(isUrlMatchingNoProxy('http://[::2]/', '::1')).toBe(false);
+});
