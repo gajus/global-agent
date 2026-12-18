@@ -64,6 +64,18 @@ test('returns `true` if hosts match and ports do not match (port not present NO_
   expect(isUrlMatchingNoProxy('http://foo.com:8000/', 'foo.com')).toBe(true);
 });
 
+test('returns `true` if hosts match and NO_PROXY port is the default HTTP port', () => {
+  expect(isUrlMatchingNoProxy('http://foo.com/', 'foo.com:80')).toBe(true);
+});
+
+test('returns `true` if hosts match and NO_PROXY port is the default HTTPS port', () => {
+  expect(isUrlMatchingNoProxy('https://foo.com/', 'foo.com:443')).toBe(true);
+});
+
+test('returns `false` if hosts match and NO_PROXY port is the default port of another protocol', () => {
+  expect(isUrlMatchingNoProxy('http://foo.com/', 'foo.com:443')).toBe(false);
+});
+
 test('returns `true` if hosts match in one of multiple rules separated with a comma', () => {
   expect(isUrlMatchingNoProxy('http://foo.com/', 'bar.org,foo.com,baz.io')).toBe(true);
 });

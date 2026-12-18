@@ -7,6 +7,9 @@ import {
 export default (subjectUrl: string, noProxy: string) => {
   const subjectUrlTokens = new URL(subjectUrl);
 
+  // URL#port is empty for the default port of the protocol, which a rule may still name (e.g. "foo.com:443").
+  const subjectPort = subjectUrlTokens.port || (subjectUrlTokens.protocol === 'https:' ? '443' : '80');
+
   const rules = noProxy.split(/[\s,]+/).filter(Boolean);
 
   for (const rule of rules) {
@@ -30,7 +33,7 @@ export default (subjectUrl: string, noProxy: string) => {
       matcher.isMatch(subjectUrlTokens.hostname, ruleHostname.slice(1)) || matcher.isMatch(subjectUrlTokens.hostname, '*' + ruleHostname) :
       matcher.isMatch(subjectUrlTokens.hostname, ruleHostname);
 
-    if (hostnameIsMatch && (!ruleMatch.groups || !ruleMatch.groups.port || subjectUrlTokens.port && subjectUrlTokens.port === ruleMatch.groups.port)) {
+    if (hostnameIsMatch && (!ruleMatch.groups || !ruleMatch.groups.port || subjectPort === ruleMatch.groups.port)) {
       return true;
     }
   }
