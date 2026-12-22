@@ -472,6 +472,34 @@ test('proxies HTTP request to a literal IPv6 address that NO_PROXY does not matc
   expect(response.body).toBe('OK');
 });
 
+test('proxies HTTP request to port 443 with the port in the URL', async () => {
+  const globalProxyAgent = createGlobalProxyAgent();
+
+  const beforeSendRequest = stub().callsFake(() => {
+    return {
+      response: {
+        body: 'OK',
+        header: {'content-type': 'text/plain'},
+        statusCode: 200,
+      },
+    };
+  });
+
+  const proxyServer = await createProxyServer({
+    beforeSendRequest,
+  });
+
+  globalProxyAgent.HTTP_PROXY = proxyServer.url;
+
+  const response: HttpResponseType = await new Promise((resolve, reject) => {
+    http.get('http://127.0.0.1:443/', createHttpResponseResolver(resolve)).on('error', reject);
+  });
+
+  expect(response.body).toBe('OK');
+
+  expect(beforeSendRequest.firstCall.args[0].url).toBe('http://127.0.0.1:443/');
+});
+
 test('Test reject unauthorized variable when NODE_TLS_REJECT_UNAUTHORIZED = undefined', async () => {
   // oxlint-disable-next-line node/no-process-env
   const {NODE_TLS_REJECT_UNAUTHORIZED, ...restEnvironments} = process.env; // oxlint-disable-line @typescript-eslint/no-unused-vars
@@ -1047,6 +1075,23 @@ test('forwards requests matching NO_PROXY', async () => {
   });
 
   expect(response.body).toBe('DIRECT');
+});
+
+test('proxies HTTPS request to port 80 when NO_PROXY names port 443', async () => {
+  const globalProxyAgent = createGlobalProxyAgent();
+
+  const proxyServer = await createProxyServer();
+
+  globalProxyAgent.HTTP_PROXY = proxyServer.url;
+  globalProxyAgent.NO_PROXY = '127.0.0.1:443';
+
+  const certs = await generateCertificates();
+
+  const response: HttpResponseType = await new Promise((resolve, reject) => {
+    https.get('https://127.0.0.1:80/', {ca: certs.cert}, createHttpResponseResolver(resolve)).on('error', reject);
+  });
+
+  expect(response.body).toBe('OK');
 });
 
 test('forwards requests that go to a socket', async () => {
