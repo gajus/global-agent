@@ -115,6 +115,14 @@ abstract class Agent {
     return returnValue;
   }
 
+  /**
+   * Calls the callback unless the timer is cleared within socketConnectionTimeout. 0 disables it.
+   */
+  protected startConnectionTimeout (callback: () => void) {
+    // setTimeout() turns delays above 2^31 - 1 ms into 1 ms.
+    return this.socketConnectionTimeout > 0 ? setTimeout(callback, Math.min(this.socketConnectionTimeout, 2_147_483_647)) : undefined;
+  }
+
   public abstract createConnection (configuration: ConnectionConfigurationType, callback: ConnectionCallbackType): void;
 
   public addRequest (request: http.ClientRequest, configuration: RequestOptions) {
@@ -255,8 +263,13 @@ abstract class Agent {
 
       // @see https://github.com/nodejs/node/issues/5757#issuecomment-305969057
       if (socket) {
-        socket.setTimeout(this.socketConnectionTimeout, () => {
+        // This is not socket.setTimeout(), because the request uses that one for its own timeout.
+        const connectionTimeout = this.startConnectionTimeout(() => {
           socket.destroy();
+        });
+
+        socket.once('close', () => {
+          clearTimeout(connectionTimeout);
         });
 
         socket.once('connect', () => {
@@ -264,7 +277,7 @@ abstract class Agent {
             target: connectionConfiguration,
           }, 'connected');
 
-          socket.setTimeout(0);
+          clearTimeout(connectionTimeout);
         });
 
         socket.once('secureConnect', () => {
@@ -272,8 +285,13 @@ abstract class Agent {
             target: connectionConfiguration,
           }, 'connected (secure)');
 
-          socket.setTimeout(0);
+          clearTimeout(connectionTimeout);
         });
+
+        // Node.js expects the agent to apply the `timeout` option of the request to the socket.
+        if (configuration.timeout) {
+          socket.setTimeout(configuration.timeout);
+        }
       }
 
       if (error) {

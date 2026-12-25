@@ -43,14 +43,13 @@ class HttpsProxyAgent extends Agent {
       callback(error);
     });
 
-    // Agent only times out the socket passed to the callback, which does not exist until the proxy has answered. 0 disables it, as in Agent.
-    // setTimeout() turns delays above 2^31 - 1 ms into 1 ms, where socket.setTimeout() in Agent caps them.
+    // Agent only times out the socket passed to the callback, which does not exist until the proxy has answered.
     // The error codes are those Node.js uses for the same failures, which HTTP clients retry on.
-    const connectTimeout = this.socketConnectionTimeout > 0 ? setTimeout(() => {
+    const connectTimeout = this.startConnectionTimeout(() => {
       socket.destroy(Object.assign(new Error(`Proxy server did not establish the tunnel to '${configuration.host}:${configuration.port}' in time`), {
         code: 'ETIMEDOUT',
       }));
-    }, Math.min(this.socketConnectionTimeout, 2_147_483_647)) : undefined;
+    });
 
     socket.once('close', () => {
       clearTimeout(connectTimeout);
