@@ -245,8 +245,10 @@ const createProxyServer = async (rules?: ProxyRules): Promise<ProxyServerType & 
         response.end(result.response.body);
       } else {
         // Default response
-        response.writeHead(200, {'content-type': 'text/plain'});
-        response.end('OK');
+        setTimeout(() => {
+          response.writeHead(200, {'content-type': 'text/plain'});
+          response.end('OK');
+        }, request.url?.endsWith('/slow') ? 1_000 : 0);
       }
     });
 
@@ -1016,6 +1018,72 @@ test('proxies HTTPS request when socketConnectionTimeout is 0 or above the setTi
 
     expect(response.body).toBe('OK');
   }
+});
+
+test('rejects proxied HTTPS request when the TLS handshake does not complete within socketConnectionTimeout', async () => {
+  const globalProxyAgent = createGlobalProxyAgent({
+    socketConnectionTimeout: 300,
+  });
+
+  const proxyServer = await createProxyServer({
+    writeConnectResponse: (clientSocket) => {
+      // Opens the tunnel, but never answers the TLS client.
+      clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+    },
+  });
+
+  globalProxyAgent.HTTP_PROXY = proxyServer.url;
+
+  await expect(new Promise((resolve, reject) => {
+    https.get('https://example.test', createHttpResponseResolver(resolve)).on('error', reject);
+  })).rejects.toMatchObject({
+    code: 'ECONNRESET',
+  });
+});
+
+// The server answers after 1 s: like without a proxy, 'timeout' is emitted and the request goes on.
+const getTimeoutEvents = (request: http.ClientRequest): Promise<string[]> => {
+  return new Promise((resolve, reject) => {
+    const events: string[] = [];
+
+    request.on('timeout', () => {
+      events.push('timeout');
+    });
+
+    request.on('response', createHttpResponseResolver((response) => {
+      events.push(response.body);
+      resolve(events);
+    }));
+
+    request.on('error', reject);
+  });
+};
+
+test('emits timeout of a proxied HTTP request', async () => {
+  // Shorter than the response time: it must not apply once the proxy is connected.
+  const globalProxyAgent = createGlobalProxyAgent({
+    socketConnectionTimeout: 600,
+  });
+
+  const proxyServer = await createProxyServer();
+
+  globalProxyAgent.HTTP_PROXY = proxyServer.url;
+
+  expect(await getTimeoutEvents(http.get('http://example.test/slow', {timeout: 300}))).toEqual(['timeout', 'OK']);
+  expect(await getTimeoutEvents(http.get('http://example.test/slow').setTimeout(300))).toEqual(['timeout', 'OK']);
+});
+
+test('emits timeout of a proxied HTTPS request', async () => {
+  const globalProxyAgent = createGlobalProxyAgent();
+
+  const proxyServer = await createProxyServer();
+
+  globalProxyAgent.HTTP_PROXY = proxyServer.url;
+
+  const {cert: ca} = await generateCertificates();
+
+  expect(await getTimeoutEvents(https.get('https://example.test/slow', {ca, timeout: 300}))).toEqual(['timeout', 'OK']);
+  expect(await getTimeoutEvents(https.get('https://example.test/slow', {ca}).setTimeout(300))).toEqual(['timeout', 'OK']);
 });
 
 test('ignores dedicated HTTPS proxy for HTTP urls', async () => {
